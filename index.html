@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#09090b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="성경 통독">
+  <title>성경 읽기 To-Do-List</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    @media (min-width: 600px) { .fold-container { max-width: 640px; } }
+    @media (min-width: 800px) { .fold-container { max-width: 760px; } }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 antialiased min-h-screen pb-28 select-none">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    const ABBR_MAP = {
+      "창": "창세기", "출": "출애굽기", "레": "레위기", "민": "민수기", "신": "신명기",
+      "수": "여호수아", "삿": "사사기", "룻": "룻기", "삼상": "사무엘상", "삼하": "사무엘하",
+      "왕상": "열왕기상", "왕하": "열왕기하", "대상": "역대기상", "대하": "역대기하", "스": "에스라",
+      "느": "느헤미야", "에": "에스더", "욥": "욥기", "시": "시편", "잠": "잠언",
+      "전": "전도서", "아": "솔로몬의 노래", "사": "이사야", "렘": "예레미야", "애": "예레미야애가",
+      "겔": "에스겔", "단": "다니엘", "호": "호세아", "욜": "요엘", "암": "아모스",
+      "옵": "오바댜", "욘": "요나", "미": "미가", "나": "나훔", "합": "하박국",
+      "습": "스바냐", "학": "학개", "슥": "스가랴", "말": "말라기",
+      "마태": "마태복음", "마가": "마가복음", "누가": "누가복음", "요한": "요한복음", "행": "사도행전",
+      "롬": "로마서", "고전": "고린도전서", "고후": "고린도후서", "갈": "갈라디아서", "엡": "에베소서",
+      "빌": "빌립보서", "골": "골로새서", "살전": "데살로니가전서", "살후": "데살로니가후서", "딤전": "디모데전서",
+      "딤후": "디모데후서", "딛": "디도서", "몬": "빌레몬서", "히": "히브리서", "약": "야고보서",
+      "벧전": "베드로전서", "벧후": "베드로후서", "요일": "요한1서", "요이": "요한2서", "요삼": "요한3서",
+      "유": "유다서", "계": "요한계시록"
+    };
+
+    const PLAN_COMPACT = "마태 1-4,5-7,8-10,11-13,14-17,18-20,21-23,24-25,26,27-28;마가 1-3,4-5,6-8,9-10,11-13,14-16;누가 1-2,3-5,6-7,8-9,10-11,12-13,14-17,18-19,20-22,23-24;요한 1-3,4-5,6-7,8-9,10-12,13-15,16-18,19-21;행 1-3,4-6,7-8,9-11,12-14,15-16,17-19,20-21,22-23,24-26,27-28;롬 1-3,4-7,8-11,12-16;고전 1-6,7-10,11-14,15-16;고후 1-6,7-10,11-13;갈 1-6;엡 1-6;빌 1-4;골 1-4;살전 1-5;살후 1-3;딤전 1-6;딤후 1-4;딛 1-3_몬 1;히 1-6,7-10,11-13;약 1-5;벧전 1-5;벧후 1-3;요일 1-5;요이 1_요삼 1_유 1;계 1-4,5-9,10-14,15-18,19-22;창 1-3,4-7,8-11,12-15,16-18,19-22,23-24,25-27,28-30,31-32,33-34,35-37,38-40,41-42,43-45,46-48,49-50;출 1-4,5-7,8-10,11-13,14-15,16-18,19-21,22-25,26-28,29-30,31-33,34-35,36-38,39-40;레 1-4,5-7,8-10,11-13,14-15,16-18,19-21,22-23,24-25,26-27;민 1-3,4-6,7-9,10-12,13-15,16-18,19-21,22-24,25-27,28-30,31-32,33-36;신 1-2,3-4,5-7,8-10,11-13,14-16,17-19,20-22,23-26,27-28,29-31,32,33-34;수 1-4,5-7,8-9,10-12,13-15,16-18,19-21,22-24;삿 1-2,3-5,6-7,8-9,10-11,12-13,14-16,17-19,20-21;룻 1-4;삼상 1-2,3-6,7-9,10-12,13-14,15-16,17-18,19-21,22-24,25-27,28-31;삼하 1-2,3-5,6-8,9-12,13-14,15-16,17-18,19-20,21-22,23-24;왕상 1-2,3-5,6-7,8,9-10,11-12,13-14,15-17,18-19,20-21,22;왕하 1-3,4-5,6-8,9-10,11-13,14-15,16-17,18-19,20-22,23-25;대상 1-2,3-5,6-7,8-10,11-12,13-15,16-17,18-20,21-23,24-26,27-29;대하 1-3,4-6,7-9,10-14,15-18,19-22,23-25,26-28,29-30,31-33,34-36;스 1-3,4-7,8-10;느 1-3,4-6,7-8,9-10,11-13;에 1-4,5-10;욥 1-5,6-9,10-14,15-18,19-20,21-24,25-29,30-31,32-34,35-38,39-42;시 1-8,9-16,17-19,20-25,26-31,32-35,36-38,39-42,43-47,48-52,53-58,59-64,65-68,69-72,73-77,78-79,80-86,87-90,91-96,97-103,104-105,106-108,109-115,116-118_시 119:1-63,119:64-176,120-129,130-138,139-144,145-150;잠 1-4,5-8,9-12,13-16,17-19,20-22,23-27,28-31;전 1-4,5-8,9-12;아 1-8;사 1-4,5-7,8-10,11-14,15-19,20-24,25-28,29-31,32-35,36-37,38-40,41-43,44-47,48-50,51-55,56-58,59-62,63-66;렘 1-3,4-5,6-7,8-10,11-13,14-16,17-20,21-23,24-26,27-29,30-31,32-33,34-36,37-39,40-42,43-44,45-48,49-50,51-52;애 1-2,3-5;겔 1-3,4-6,7-9,10-12,13-15,16,17-18,19-21,22-23,24-26,27-28,29-31,32-33,34-36,37-38,39-40,41-43,44-45,46-48;단 1-2,3-4,5-7,8-10,11-12;호 1-7,8-14;욜 1-3;암 1-5,6-9;옵 1_욘 1-4;미 1-7;나 1-3_합 1-3;습 1-3_학 1-2;슥 1-7,8-11,12-14;말 1-4";
+
+    const decodePortions = (compactStr) => {
+      const result = [];
+      compactStr.split(';').forEach((block) => {
+        const firstSpace = block.indexOf(' ');
+        const bAbbr = block.substring(0, firstSpace);
+        const bName = ABBR_MAP[bAbbr] || bAbbr;
+        const rangeList = block.substring(firstSpace + 1).split(',');
+
+        rangeList.forEach((r) => {
+          const subItems = r.split('_');
+          const formatted = subItems.map((s) => {
+            const sTrim = s.trim();
+            const spIdx = sTrim.indexOf(' ');
+            if (spIdx !== -1) {
+              const subAbbr = sTrim.substring(0, spIdx);
+              const subCh = sTrim.substring(spIdx + 1);
+              if (ABBR_MAP[subAbbr]) return `${ABBR_MAP[subAbbr]} ${subCh}`;
+            }
+            return `${bName} ${sTrim}`;
+          });
+          result.push(formatted.join(', '));
+        });
+      });
+      return result;
+    };
+
+    const BASE_PLAN_MAT = decodePortions(PLAN_COMPACT);
+    const genIdx = BASE_PLAN_MAT.findIndex((p) => p.startsWith('창세기'));
+    const BASE_PLAN_GEN = [...BASE_PLAN_MAT.slice(genIdx), ...BASE_PLAN_MAT.slice(0, genIdx)];
+
+    const parseBookList = (str) =>
+      str.split(',').map((s) => {
+        const p = s.split(':');
+        return { name: p[0], chapters: parseInt(p[1], 10), displayName: p[2] || p[0] };
+      });
+
+    const HEBREW_BOOKS = parseBookList("창세기:50,출애굽기:40,레위기:27,민수기:36,신명기:34,여호수아:24,사사기:21,룻기:4,사무엘상:31,사무엘하:24,열왕기상:22,열왕기하:25,역대기상:29,역대기하:36,에스라:10,느헤미야:13,에스더:10,욥기:42,시편:150,잠언:31,전도서:12,솔로몬의 노래:8:아가,이사야:66,예레미야:52,예레미야애가:5:애가,에스겔:48,다니엘:12,호세아:14,요엘:3,아모스:9,오바댜:1,요나:4,미가:7,나훔:3,하박국:3,스바냐:3,학개:2,스가랴:14,말라기:4");
+    const GREEK_BOOKS = parseBookList("마태복음:28,마가복음:16,누가복음:24,요한복음:21,사도행전:28,로마서:16,고린도전서:16,고린도후서:13,갈라디아서:6,에베소서:6,빌립보서:4,골로새서:4,데살로니가전서:5,데살로니가후서:3,디모데전서:6,디모데후서:4,디도서:3,빌레몬서:1,히브리서:13,야고보서:5,베드로전서:5,베드로후서:3,요한1서:5,요한2서:1,요한3서:1,유다서:1,요한계시록:22");
+
+    const STORAGE_KEY = 'bible_todo_records_final';
+    const SETTINGS_KEY = 'bible_todo_settings_final';
+
+    const formatDateKey = (date) => {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    };
+
+    const expandPortionToAtoms = (basePlan) => {
+      const atoms = [];
+      basePlan.forEach((portion) => {
+        const parts = portion.split(',').map((p) => p.trim());
+        const dayChs = [];
+        parts.forEach((p) => {
+          const m = p.match(/^([가-힣0-9]+)\s+(\d+)(?:-(\d+))?$/);
+          if (m) {
+            const bname = m[1];
+            const s = parseInt(m[2], 10);
+            const e = m[3] ? parseInt(m[3], 10) : s;
+            for (let ch = s; ch <= e; ch++) dayChs.push([bname, String(ch)]);
+          } else if (p.includes('119:1-63')) {
+            dayChs.push(['시편', '119:1-63']);
+          } else if (p.includes('119:64-176')) {
+            dayChs.push(['시편', '119:64-176']);
+          } else {
+            dayChs.push([p, '1']);
+          }
+        });
+        const w = 1.0 / Math.max(1, dayChs.length);
+        dayChs.forEach((c) => atoms.push([c[0], c[1], w]));
+      });
+      return atoms;
+    };
+
+    const formatAtomListToLines = (atomList) => {
+      if (!atomList || atomList.length === 0) return ['휴식'];
+      const groups = [];
+      atomList.forEach((a) => {
+        const b = a[0];
+        const ch = a[1];
+        if (!groups.length || groups[groups.length - 1].book !== b) {
+          groups.push({ book: b, chapters: [ch] });
+        } else {
+          groups[groups.length - 1].chapters.push(ch);
+        }
+      });
+      return groups.map((g) => {
+        const bname = g.book;
+        const chs = g.chapters;
+        let isAllInt = true;
+        const intChs = [];
+        for (let i = 0; i < chs.length; i++) {
+          if (/^\d+$/.test(chs[i])) intChs.push(parseInt(chs[i], 10));
+          else { isAllInt = false; break; }
+        }
+        if (isAllInt && intChs.length > 0) {
+          const minC = Math.min(...intChs);
+          const maxC = Math.max(...intChs);
+          return minC === maxC ? `${bname} ${minC}` : `${bname} ${minC}-${maxC}`;
+        }
+        return `${bname} ${chs.join(', ')}`;
+      });
+    };
+
+    const buildBalancedPlan = (targetDays, startOrder) => {
+      const basePlan = startOrder === 'gen_first' ? BASE_PLAN_GEN : BASE_PLAN_MAT;
+      const atomList = expandPortionToAtoms(basePlan);
+      const D = Math.max(1, targetDays);
+      const totalW = atomList.reduce((acc, cur) => acc + cur[2], 0);
+      const cumWeights = [0.0];
+      atomList.forEach((a) => cumWeights.push(cumWeights[cumWeights.length - 1] + a[2]));
+
+      const plan = [];
+      let atomIdx = 0;
+      const N_atoms = atomList.length;
+
+      for (let i = 0; i < D; i++) {
+        const wEnd = ((i + 1) * totalW) / D;
+        const dayAtoms = [];
+        while (atomIdx < N_atoms) {
+          const midW = (cumWeights[atomIdx] + cumWeights[atomIdx + 1]) / 2.0;
+          if (i < D - 1 && midW >= wEnd) break;
+          dayAtoms.push(atomList[atomIdx]);
+          atomIdx++;
+        }
+        if (dayAtoms.length === 0 && atomIdx < N_atoms) {
+          dayAtoms.push(atomList[atomIdx]);
+          atomIdx++;
+        }
+        const lines = formatAtomListToLines(dayAtoms);
+        plan.push({ lines, displayText: lines.join(', '), rawAtoms: dayAtoms });
+      }
+      return plan;
+    };
+
+    function App() {
+      const [activeTab, setActiveTab] = useState('status');
+      const [statsYear, setStatsYear] = useState(2026);
+      const [currentCalendarDate, setCurrentCalendarDate] = useState(new Date());
+      const [selectedDateKey, setSelectedDateKey] = useState(null);
+
+      const [showSettingsModal, setShowSettingsModal] = useState(false);
+      const [showConfirmResetModal, setShowConfirmResetModal] = useState(false);
+      const [showRestoreModal, setShowRestoreModal] = useState(false);
+      const [restoreInputText, setRestoreInputText] = useState('');
+      const [toastMsg, setToastMsg] = useState(null);
+      const fileInputRef = useRef(null);
+
+      const [userSettings, setUserSettings] = useState(() => {
+        try {
+          const saved = localStorage.getItem(SETTINGS_KEY);
+          return saved ? JSON.parse(saved) : { startDateStr: '2026-08-17', targetDays: 364, startOrder: 'gen_first' };
+        } catch {
+          return { startDateStr: '2026-08-17', targetDays: 364, startOrder: 'gen_first' };
+        }
+      });
+
+      const [tempStartDate, setTempStartDate] = useState(userSettings.startDateStr);
+      const [tempTargetDays, setTempTargetDays] = useState(userSettings.targetDays || 364);
+      const [tempStartOrder, setTempStartOrder] = useState(userSettings.startOrder || 'gen_first');
+
+      const [recordsMap, setRecordsMap] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          return saved ? JSON.parse(saved) : {};
+        } catch { return {}; }
+      });
+
+      useEffect(() => {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(recordsMap)); } catch (e) {}
+      }, [recordsMap]);
+
+      useEffect(() => {
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(userSettings)); } catch (e) {}
+      }, [userSettings]);
+
+      const showToast = (msg) => {
+        setToastMsg(msg);
+        setTimeout(() => setToastMsg(null), 2500);
+      };
+
+      const today = useMemo(() => new Date(), []);
+      const todayKey = useMemo(() => formatDateKey(today), [today]);
+      const currentYear = today.getFullYear();
+
+      const parsedStartDate = useMemo(() => {
+        try {
+          const parts = userSettings.startDateStr.split('-').map(Number);
+          return new Date(parts[0], parts[1] - 1, parts[2]);
+        } catch { return new Date(2026, 7, 17); }
+      }, [userSettings.startDateStr]);
+
+      const balancedBiblePlan = useMemo(() => {
+        return buildBalancedPlan(userSettings.targetDays || 364, userSettings.startOrder || 'gen_first');
+      }, [userSettings.targetDays, userSettings.startOrder]);
+
+      const { scheduleMap, completedCount, totalDays, currentCycleCompleted, progressPercent } = useMemo(() => {
+        const schedule = {};
+        let totalPlanOffset = 0;
+        let completed = 0;
+        const total = balancedBiblePlan.length;
+        const cursor = new Date(parsedStartDate);
+
+        for (let i = 0; i < 1100; i++) {
+          const dateStr = formatDateKey(cursor);
+          const record = recordsMap[dateStr];
+
+          if (record) {
+            if (record.status === 'completed') {
+              const count = Math.max(1, record.count || 1);
+              const items = [];
+              const allLines = [];
+              for (let c = 0; c < count; c++) {
+                const planObj = balancedBiblePlan[(totalPlanOffset + c) % total];
+                items.push(planObj.displayText);
+                allLines.push(...planObj.lines);
+              }
+              schedule[dateStr] = {
+                items,
+                lines: allLines,
+                displayText: items[0],
+                calendarDisplayText: items.length > 1 ? `${items[0]} 외 ${items.length - 1}건` : items[0],
+                status: 'completed',
+                count: items.length,
+              };
+              totalPlanOffset += items.length;
+              completed += items.length;
+            } else if (record.status === 'incomplete') {
+              schedule[dateStr] = { items: [], lines: ['미완료'], displayText: '미완료', calendarDisplayText: '미완료', status: 'incomplete', count: 0 };
+            }
+          } else {
+            const planIdx = totalPlanOffset % total;
+            const planObj = balancedBiblePlan[planIdx];
+            schedule[dateStr] = {
+              items: [planObj.displayText],
+              lines: planObj.lines,
+              displayText: planObj.displayText,
+              calendarDisplayText: planObj.displayText,
+              status: 'pending',
+              count: 1,
+            };
+            totalPlanOffset++;
+          }
+          cursor.setDate(cursor.getDate() + 1);
+        }
+
+        const inCycle = completed % total;
+        const percent = Math.min(100, Math.round((inCycle / total) * 100));
+        return { scheduleMap: schedule, completedCount: completed, totalDays: total, currentCycleCompleted: inCycle, progressPercent: percent };
+      }, [recordsMap, balancedBiblePlan, parsedStartDate]);
+
+      // 66권 책별 통독 진행률 계산
+      const { hebrewBooksList, greekBooksList, completedBooksCount } = useMemo(() => {
+        const total = balancedBiblePlan.length;
+        const readPortionsCount = currentCycleCompleted;
+        const readChapterCountMap = {};
+
+        for (let pIdx = 0; pIdx < readPortionsCount; pIdx++) {
+          const planObj = balancedBiblePlan[pIdx % total];
+          if (planObj && planObj.rawAtoms) {
+            planObj.rawAtoms.forEach((atom) => {
+              const bname = atom[0];
+              readChapterCountMap[bname] = (readChapterCountMap[bname] || 0) + 1;
+            });
+          }
+        }
+
+        let completedBooksCount = 0;
+        const mapBookList = (list) =>
+          list.map((book) => {
+            let readCnt = readChapterCountMap[book.name] || 0;
+            if (completedCount >= totalDays && totalDays > 0) readCnt = book.chapters;
+            readCnt = Math.min(book.chapters, readCnt);
+            const pct = Math.min(100, Math.round((readCnt / book.chapters) * 100));
+            if (pct === 100) completedBooksCount++;
+            return { ...book, readCnt, percent: pct };
+          });
+
+        return {
+          hebrewBooksList: mapBookList(HEBREW_BOOKS),
+          greekBooksList: mapBookList(GREEK_BOOKS),
+          completedBooksCount,
+        };
+      }, [balancedBiblePlan, currentCycleCompleted, completedCount, totalDays]);
+
+      const setCompleted = (dateKey, count = 1) => setRecordsMap((prev) => ({ ...prev, [dateKey]: { status: 'completed', count: Math.max(1, count) } }));
+      const addOneMore = (dateKey) => setRecordsMap((prev) => ({ ...prev, [dateKey]: { status: 'completed', count: (prev[dateKey]?.count || 1) + 1 } }));
+      const removeOne = (dateKey) =>
+        setRecordsMap((prev) => {
+          const cur = prev[dateKey];
+          if (!cur || cur.status !== 'completed') return prev;
+          if (cur.count <= 1) {
+            const n = { ...prev };
+            delete n[dateKey];
+            return n;
+          }
+          return { ...prev, [dateKey]: { status: 'completed', count: cur.count - 1 } };
+        });
+      const setIncomplete = (dateKey) => setRecordsMap((prev) => ({ ...prev, [dateKey]: { status: 'incomplete', count: 0 } }));
+      const resetDate = (dateKey) =>
+        setRecordsMap((prev) => {
+          const n = { ...prev };
+          delete n[dateKey];
+          return n;
+        });
+
+      const openSettings = () => {
+        setTempStartDate(userSettings.startDateStr);
+        setTempTargetDays(userSettings.targetDays || 364);
+        setTempStartOrder(userSettings.startOrder || 'gen_first');
+        setShowSettingsModal(true);
+      };
+
+      const handleRequestStart = () => {
+        const days = parseInt(tempTargetDays, 10) || 0;
+        if (days <= 0) {
+          showToast("통독 일수를 입력해주세요.");
+          return;
+        }
+        if (days > 1095) {
+          showToast("최대 1095일(3년)까지만 설정할 수 있습니다.");
+          setTempTargetDays(1095);
+          return;
+        }
+        setShowConfirmResetModal(true);
+      };
+
+      const handleConfirmGenerateAndReset = () => {
+        const days = Math.max(1, parseInt(tempTargetDays, 10) || 364);
+        setUserSettings({ startDateStr: tempStartDate, targetDays: days, startOrder: tempStartOrder });
+        setRecordsMap({});
+        setShowConfirmResetModal(false);
+        setShowSettingsModal(false);
+        showToast(`새로운 ${days}일 플랜이 생성되었으며 기록이 초기화되었습니다.`);
+      };
+
+      const calculatedTargetEndDateStr = useMemo(() => {
+        try {
+          const parts = tempStartDate.split('-').map(Number);
+          const d = new Date(parts[0], parts[1] - 1, parts[2]);
+          d.setDate(d.getDate() + (parseInt(tempTargetDays, 10) || 364) - 1);
+          return formatDateKey(d);
+        } catch { return ''; }
+      }, [tempStartDate, tempTargetDays]);
+
+      const dailyAverageChaptersText = useMemo(() => {
+        const d = parseInt(tempTargetDays, 10) || 364;
+        return `하루 평균 약 ${(1189 / d).toFixed(1)}장`;
+      }, [tempTargetDays]);
+
+      const handleBackup = () => {
+        const dataStr = JSON.stringify({ records: recordsMap, settings: userSettings }, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `bible_reading_backup_${formatDateKey(new Date())}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('백업 파일이 저장되었습니다.');
+      };
+
+      const handleFileUpload = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const parsed = JSON.parse(event.target.result);
+            if (parsed && typeof parsed === 'object') {
+              if (parsed.records) {
+                setRecordsMap(parsed.records);
+                if (parsed.settings) setUserSettings(parsed.settings);
+              } else {
+                setRecordsMap(parsed);
+              }
+              setShowRestoreModal(false);
+              showToast('기록이 성공적으로 복원되었습니다.');
+            }
+          } catch { showToast('파일 읽기 오류가 발생했습니다.'); }
+        };
+        reader.readAsText(file);
+      };
+
+      const handleTextRestore = () => {
+        if (!restoreInputText.trim()) return;
+        try {
+          const parsed = JSON.parse(restoreInputText.trim());
+          if (parsed && typeof parsed === 'object') {
+            if (parsed.records) {
+              setRecordsMap(parsed.records);
+              if (parsed.settings) setUserSettings(parsed.settings);
+            } else {
+              setRecordsMap(parsed);
+            }
+            setShowRestoreModal(false);
+            setRestoreInputText('');
+            showToast('기록이 성공적으로 복원되었습니다.');
+          }
+        } catch { showToast('JSON 형식 오류: 텍스트를 확인해주세요.'); }
+      };
+
+      const todaySchedule = scheduleMap[todayKey] || null;
+
+      const calendarDays = useMemo(() => {
+        const year = currentCalendarDate.getFullYear();
+        const month = currentCalendarDate.getMonth();
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const days = [];
+        for (let i = 0; i < firstDay; i++) days.push({ empty: true });
+        for (let d = 1; d <= daysInMonth; d++) {
+          const date = new Date(year, month, d);
+          const dateStr = formatDateKey(date);
+          days.push({
+            empty: false,
+            day: d,
+            dateStr,
+            item: scheduleMap[dateStr] || null,
+            isTodayCell: dateStr === todayKey,
+            isBeforeStart: date < parsedStartDate,
+            dayOfWeek: date.getDay(),
+          });
+        }
+        return days;
+      }, [currentCalendarDate, scheduleMap, todayKey, parsedStartDate]);
+
+      const yearlyMonths = useMemo(() => {
+        const months = [];
+        for (let m = 0; m < 12; m++) {
+          const firstDay = new Date(statsYear, m, 1).getDay();
+          const daysInMonth = new Date(statsYear, m + 1, 0).getDate();
+          const days = [];
+          for (let i = 0; i < firstDay; i++) days.push({ empty: true });
+          for (let d = 1; d <= daysInMonth; d++) {
+            const date = new Date(statsYear, m, d);
+            const dateStr = formatDateKey(date);
+            const item = scheduleMap[dateStr] || null;
+            days.push({
+              empty: false,
+              day: d,
+              dateStr,
+              item,
+              isCompleted: item && item.status === 'completed',
+              isIncomplete: item && item.status === 'incomplete',
+              isBeforeStart: date < parsedStartDate,
+              isTodayCell: dateStr === todayKey,
+              dayOfWeek: date.getDay(),
+            });
+          }
+          months.push({ month: m + 1, days });
+        }
+        return months;
+      }, [statsYear, scheduleMap, todayKey, parsedStartDate]);
+
+      const yearlyStats = useMemo(() => {
+        let completedDays = 0;
+        let totalYearPortions = 0;
+        for (let m = 0; m < 12; m++) {
+          const daysInMonth = new Date(statsYear, m + 1, 0).getDate();
+          for (let d = 1; d <= daysInMonth; d++) {
+            const dateStr = formatDateKey(new Date(statsYear, m, d));
+            const record = recordsMap[dateStr];
+            if (record && record.status === 'completed') {
+              completedDays++;
+              totalYearPortions += record.count || 1;
+            }
+          }
+        }
+        return { completedDays, totalYearPortions };
+      }, [statsYear, recordsMap]);
+
+      const formattedMonthTitle = useMemo(() => {
+        const calYear = currentCalendarDate.getFullYear();
+        const calMonth = currentCalendarDate.getMonth() + 1;
+        return calYear === currentYear ? `${calMonth}월` : `${calYear}년 ${calMonth}월`;
+      }, [currentCalendarDate, currentYear]);
+
+      const formattedTodayDate = useMemo(() => {
+        const m = today.getMonth() + 1;
+        const d = today.getDate();
+        return today.getFullYear() === currentYear ? `${m}월 ${d}일` : `${today.getFullYear()}년 ${m}월 ${d}일`;
+      }, [today, currentYear]);
+
+      const selectedItem = selectedDateKey ? scheduleMap[selectedDateKey] : null;
+
+      return (
+        <div className="p-3 sm:p-5 md:p-8 fold-container mx-auto space-y-4 sm:space-y-5">
+          {toastMsg && (
+            <div className="fixed top-4 left-1/2 -translate-x-1/2 bg-zinc-800 border border-zinc-700 text-zinc-100 px-4 py-2 rounded-xl text-xs font-semibold shadow-2xl z-50 transition-all">
+              {toastMsg}
+            </div>
+          )}
+
+          {/* 상단 대시보드: 현황 탭에서만 표시 */}
+          {activeTab === 'status' && (
+            <header className="bg-zinc-900 rounded-2xl p-5 border border-zinc-800 shadow-sm space-y-3.5">
+              <div className="flex items-end justify-between">
+                <div>
+                  <span className="text-base sm:text-lg font-extrabold text-emerald-400 tracking-wide block mb-0.5">
+                    성경 통독 진행률
+                  </span>
+                  <div className="flex items-baseline text-zinc-100 tracking-tight leading-none">
+                    <span className="text-2xl sm:text-3xl font-black">{progressPercent}</span>
+                    <span className="text-base sm:text-lg font-bold ml-0.5 text-zinc-400">%</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-xs sm:text-sm font-semibold text-zinc-400 block">
+                    {currentCycleCompleted} / {totalDays}일
+                  </span>
+                </div>
+              </div>
+
+              <div className="w-full bg-zinc-800 rounded-full h-2.5 overflow-hidden">
+                <div
+                  className="bg-emerald-500 h-full rounded-full transition-all duration-500 ease-out"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </header>
+          )}
+
+          {/* 1. 현황 탭 */}
+          {activeTab === 'status' && (
+            <div className="space-y-4 sm:space-y-5">
+              {/* 오늘 일정 */}
+              <section className="bg-zinc-900 rounded-xl p-4 sm:p-5 border border-zinc-800 shadow-xs space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm sm:text-base font-extrabold text-zinc-100">오늘 읽을 성구</span>
+                  <span className="text-xs text-zinc-400 font-medium">{formattedTodayDate}</span>
+                </div>
+
+                {todaySchedule ? (
+                  <div className="pt-0.5">
+                    <div className="flex flex-row items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        {todaySchedule.status === 'completed' ? (
+                          <div className="space-y-0.5">
+                            <div className="text-xs text-emerald-400 font-bold">완료 ({todaySchedule.count}일치 완료)</div>
+                            <div className="text-base sm:text-lg font-bold text-zinc-100 tracking-tight truncate">{todaySchedule.items[0]}</div>
+                            {todaySchedule.items.length > 1 && (
+                              <div className="space-y-0.5 pt-0.5">
+                                {todaySchedule.items.slice(1).map((extra, idx) => (
+                                  <div key={idx} className="text-xs sm:text-sm text-zinc-400 font-medium truncate">+ {extra}</div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : todaySchedule.status === 'incomplete' ? (
+                          <div className="text-base sm:text-xl font-bold text-zinc-400">미완료</div>
+                        ) : (
+                          <div className="space-y-0.5">
+                            {todaySchedule.lines.map((line, idx) => (
+                              <div key={idx} className="text-base sm:text-xl font-bold text-zinc-100 tracking-tight truncate">{line}</div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 액션 버튼 */}
+                      <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+                        {todaySchedule.status === 'completed' ? (
+                          <>
+                            <button onClick={() => addOneMore(todayKey)} className="px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-950/60 text-emerald-300 hover:bg-emerald-900/60 border border-emerald-800 transition-colors">+ 1일치</button>
+                            <button onClick={() => removeOne(todayKey)} className="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition-colors">- 취소</button>
+                            <button onClick={() => resetDate(todayKey)} className="px-2 sm:px-2.5 py-2 rounded-lg text-xs text-zinc-500 hover:text-zinc-300 border border-zinc-700 transition-colors">초기화</button>
+                          </>
+                        ) : (
+                          <>
+                            <button onClick={() => setCompleted(todayKey, 1)} className="px-4 sm:px-5 py-2.5 rounded-lg text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shadow-xs">완료</button>
+                            <button onClick={() => setIncomplete(todayKey)} className={`px-3 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${todaySchedule.status === 'incomplete' ? 'bg-zinc-700 text-zinc-100' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`}>미완료</button>
+                            {todaySchedule.status === 'incomplete' && (
+                              <button onClick={() => resetDate(todayKey)} className="px-2 sm:px-3 py-2.5 rounded-lg text-xs text-zinc-500 hover:text-zinc-300 border border-zinc-700">초기화</button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-sm text-zinc-500 py-2">시작일 이전입니다.</div>
+                )}
+              </section>
+
+              {/* 월간 달력 */}
+              <section className="bg-zinc-900 rounded-xl p-3.5 sm:p-5 border border-zinc-800 shadow-xs space-y-4">
+                <div className="flex items-center justify-center gap-4 py-1">
+                  <button onClick={() => setCurrentCalendarDate(new Date(currentCalendarDate.getFullYear(), currentCalendarDate.getMonth() - 1, 1))} className="w-8 h-8 flex items-center justify-center rounded border border-zinc-700 text-zinc-300 hover:bg-zinc-800 text-sm font-bold">&lt;</button>
+                  <span className="text-lg sm:text-xl font-extrabold text-zinc-100 min-w-[70px] text-center">{formattedMonthTitle}</span>
+                  <button onClick={() => setCurrentCalendarDate(new Date(currentCalendarDate.getFullYear(), currentCalendarDate.getMonth() + 1, 1))} className="w-8 h-8 flex items-center justify-center rounded border border-zinc-700 text-zinc-300 hover:bg-zinc-800 text-sm font-bold">&gt;</button>
+                </div>
+
+                <div className="grid grid-cols-7 text-center text-xs font-semibold py-1">
+                  <span className="text-red-400">일</span>
+                  <span className="text-zinc-500">월</span>
+                  <span className="text-zinc-500">화</span>
+                  <span className="text-zinc-500">수</span>
+                  <span className="text-zinc-500">목</span>
+                  <span className="text-zinc-500">금</span>
+                  <span className="text-blue-400">토</span>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                  {calendarDays.map((cell, idx) => {
+                    if (cell.empty) return <div key={`empty-${idx}`} className="min-h-[68px] sm:min-h-[76px] rounded bg-transparent" />;
+                    const isCompleted = cell.item && cell.item.status === 'completed';
+                    const isIncomplete = cell.item && cell.item.status === 'incomplete';
+                    let dayColor = cell.dayOfWeek === 0 ? (isCompleted ? 'text-red-200 font-bold' : 'text-red-400 font-semibold') : cell.dayOfWeek === 6 ? (isCompleted ? 'text-blue-200 font-bold' : 'text-blue-400 font-semibold') : (isCompleted ? 'text-white' : 'text-zinc-300');
+
+                    return (
+                      <div
+                        key={`day-${cell.dateStr}`}
+                        onClick={() => !cell.isBeforeStart && setSelectedDateKey(cell.dateStr)}
+                        className={`min-h-[68px] sm:min-h-[76px] p-1 rounded-lg border flex flex-col justify-between items-center text-center transition-all ${
+                          cell.isBeforeStart ? 'bg-zinc-950/40 border-zinc-900 text-zinc-600 cursor-default' : isCompleted ? 'bg-emerald-600 border-emerald-500 text-white font-medium cursor-pointer shadow-xs' : isIncomplete ? 'bg-zinc-800/80 border-zinc-700 text-zinc-400 cursor-pointer' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700 cursor-pointer'
+                        } ${cell.isTodayCell ? 'ring-2 ring-zinc-400' : ''}`}
+                      >
+                        <div className="w-full relative flex items-center justify-center text-[11px] leading-none pt-0.5 text-center">
+                          <span className={dayColor}>{cell.day}</span>
+                          {isCompleted && cell.item.count > 1 && (
+                            <span className="absolute right-0 text-[8px] bg-emerald-800 px-1 rounded text-white font-semibold">+{cell.item.count}</span>
+                          )}
+                        </div>
+                        {cell.item && (
+                          <div className={`w-full text-[9px] sm:text-[10px] leading-tight text-center pb-0.5 break-keep line-clamp-2 ${isCompleted ? 'text-emerald-100 font-medium' : 'text-zinc-400'}`}>
+                            {cell.item.calendarDisplayText || cell.item.displayText}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* 2. 통계 탭 (순서: 1.목표설정/백업/복원 -> 2.12개월 달력 -> 3.통독 진행률 -> 4.진행 현황 66권) */}
+          {activeTab === 'stats' && (
+            <div className="space-y-4 sm:space-y-5">
+              {/* 1. 목표설정, 백업, 복원 (맨 위 배치) */}
+              <section className="bg-zinc-900 rounded-xl p-4 sm:p-5 border border-zinc-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs text-zinc-300 font-bold block">
+                    목표: {userSettings.startDateStr} 시작 · 총 {userSettings.targetDays}일 플랜 ({userSettings.startOrder === 'gen_first' ? '창세기부터 시작' : '마태복음부터 시작'})
+                  </span>
+                  <span className="text-[11px] text-zinc-500 font-medium block mt-0.5">
+                    통독 목표 기간을 변경하면 균형 잡힌 분량에 맞추어 성경 범위가 자동으로 재생성됩니다.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button onClick={openSettings} className="px-3 py-2 rounded-lg text-xs font-bold bg-emerald-950/60 text-emerald-300 hover:bg-emerald-900/60 border border-emerald-800 transition-colors">목표 설정</button>
+                  <button onClick={handleBackup} className="px-3 py-2 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-200 hover:bg-zinc-700 border border-zinc-700 transition-colors">백업</button>
+                  <button onClick={() => setShowRestoreModal(true)} className="px-3 py-2 rounded-lg text-xs font-bold bg-zinc-800 text-zinc-200 hover:bg-zinc-700 border border-zinc-700 transition-colors">복원</button>
+                </div>
+              </section>
+
+              {/* 2. 12개월 연간 달력 */}
+              <section className="bg-zinc-900 rounded-xl p-4 sm:p-5 border border-zinc-800 shadow-xs space-y-4">
+                <div className="flex flex-col items-center justify-center gap-2">
+                  <div className="flex items-center justify-center gap-4">
+                    <button onClick={() => setStatsYear((y) => y - 1)} className="w-8 h-8 flex items-center justify-center rounded border border-zinc-700 text-zinc-300 hover:bg-zinc-800 text-sm font-bold">&lt;</button>
+                    <span className="text-lg sm:text-xl font-extrabold text-zinc-100 min-w-[80px] text-center">{statsYear}년</span>
+                    <button onClick={() => setStatsYear((y) => y + 1)} className="w-8 h-8 flex items-center justify-center rounded border border-zinc-700 text-zinc-300 hover:bg-zinc-800 text-sm font-bold">&gt;</button>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="font-bold text-emerald-400">{yearlyStats.completedDays}일 완료</span>
+                    <span className="text-zinc-600">·</span>
+                    <span className="text-zinc-400">{yearlyStats.totalYearPortions}일 분량 읽음</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3 pt-1">
+                  {yearlyMonths.map((mObj) => (
+                    <div key={`month-${mObj.month}`} className="p-2.5 sm:p-3 rounded-xl border border-zinc-800 bg-zinc-950/80 flex flex-col justify-between aspect-square">
+                      <div className="text-xs font-bold text-zinc-300 text-center mb-1">{mObj.month}월</div>
+                      <div className="grid grid-cols-7 gap-0.5 sm:gap-1 w-full my-auto">
+                        {mObj.days.map((c, cIdx) => {
+                          if (c.empty) return <div key={`empty-${cIdx}`} className="aspect-square rounded-[2px] bg-transparent" />;
+                          return (
+                            <div
+                              key={`mini-${c.dateStr}`}
+                              onClick={() => !c.isBeforeStart && setSelectedDateKey(c.dateStr)}
+                              title={c.item ? `${c.dateStr}: ${c.item.displayText}` : c.dateStr}
+                              className={`aspect-square w-full rounded-[2px] sm:rounded-[3px] flex items-center justify-center text-[7.5px] sm:text-[8px] font-semibold cursor-pointer transition-all ${
+                                c.isBeforeStart ? 'bg-zinc-900/30 text-zinc-700 border border-zinc-900/40 cursor-default' : c.isCompleted ? 'bg-emerald-600 text-white font-bold shadow-2xs' : c.isIncomplete ? 'bg-zinc-800 text-zinc-500 border border-zinc-700' : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:border-zinc-600'
+                              } ${c.isTodayCell ? 'ring-1 ring-zinc-200' : ''}`}
+                            >
+                              {c.day}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* 3. 통독 진행률 게이지바 */}
+              <section className="bg-zinc-900 rounded-xl p-4 sm:p-5 border border-zinc-800 shadow-xs space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="font-extrabold text-zinc-100 text-base sm:text-lg tracking-tight">통독 진행률</span>
+                  <div className="flex items-baseline">
+                    <span className="font-black text-emerald-400 text-2xl sm:text-3xl">{progressPercent}</span>
+                    <span className="text-sm sm:text-base font-bold text-zinc-400 ml-0.5">%</span>
+                  </div>
+                </div>
+                <div className="w-full bg-zinc-800 rounded-full h-3 overflow-hidden">
+                  <div
+                    className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </section>
+
+              {/* 4. 진행 현황 (66권) */}
+              <section className="bg-zinc-900 rounded-xl p-4 sm:p-5 border border-zinc-800 shadow-xs space-y-4">
+                <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
+                  <h3 className="text-sm sm:text-base font-extrabold text-zinc-100">진행 현황</h3>
+                  <span className="text-xs sm:text-sm font-bold text-emerald-400">완료 {completedBooksCount} / 66권</span>
+                </div>
+
+                {/* 히브리어-아람어 성경 */}
+                <div className="space-y-2.5">
+                  <div className="text-xs font-extrabold text-zinc-300 tracking-wide flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    히브리어-아람어 성경
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-2.5">
+                    {hebrewBooksList.map((b) => {
+                      const isDone = b.percent === 100;
+                      return (
+                        <div key={b.name} className={`p-2.5 rounded-lg border transition-all flex flex-col justify-between space-y-1.5 ${isDone ? 'bg-emerald-950/20 border-emerald-500/40' : b.percent > 0 ? 'bg-zinc-900 border-zinc-700' : 'bg-zinc-950/60 border-zinc-800/80'}`}>
+                          <div className="flex items-center justify-between text-xs leading-none">
+                            <span className={`font-bold truncate text-[11px] sm:text-xs ${isDone ? 'text-emerald-300 font-extrabold' : b.percent > 0 ? 'text-zinc-200' : 'text-zinc-400'}`}>{b.displayName}</span>
+                            <span className={`text-[10px] font-extrabold ml-1 ${isDone ? 'text-emerald-400' : b.percent > 0 ? 'text-zinc-300' : 'text-zinc-600'}`}>{b.percent}%</span>
+                          </div>
+                          <div className="w-full bg-zinc-800 rounded-full h-1 overflow-hidden">
+                            <div className={`h-full rounded-full transition-all duration-300 ${isDone ? 'bg-emerald-400' : 'bg-emerald-500'}`} style={{ width: `${b.percent}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 그리스도인 그리스어 성경 */}
+                <div className="space-y-2.5 pt-2 border-t border-zinc-800/60">
+                  <div className="text-xs font-extrabold text-zinc-300 tracking-wide flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    그리스도인 그리스어 성경
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-2.5">
+                    {greekBooksList.map((b) => {
+                      const isDone = b.percent === 100;
+                      return (
+                        <div key={b.name} className={`p-2.5 rounded-lg border transition-all flex flex-col justify-between space-y-1.5 ${isDone ? 'bg-emerald-950/20 border-emerald-500/40' : b.percent > 0 ? 'bg-zinc-900 border-zinc-700' : 'bg-zinc-950/60 border-zinc-800/80'}`}>
+                          <div className="flex items-center justify-between text-xs leading-none">
+                            <span className={`font-bold truncate text-[11px] sm:text-xs ${isDone ? 'text-emerald-300 font-extrabold' : b.percent > 0 ? 'text-zinc-200' : 'text-zinc-400'}`}>{b.displayName}</span>
+                            <span className={`text-[10px] font-extrabold ml-1 ${isDone ? 'text-emerald-400' : b.percent > 0 ? 'text-zinc-300' : 'text-zinc-600'}`}>{b.percent}%</span>
+                          </div>
+                          <div className="w-full bg-zinc-800 rounded-full h-1 overflow-hidden">
+                            <div className={`h-full rounded-full transition-all duration-300 ${isDone ? 'bg-emerald-400' : 'bg-emerald-500'}`} style={{ width: `${b.percent}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* 하단 탭 바 */}
+          <div className="fixed bottom-3 left-0 right-0 max-w-sm sm:max-w-md mx-auto px-4 z-40">
+            <div className="flex bg-zinc-900/90 backdrop-blur-md p-1 rounded-2xl border border-zinc-800 shadow-2xl">
+              <button onClick={() => setActiveTab('status')} className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all ${activeTab === 'status' ? 'bg-zinc-800 text-zinc-100 shadow-xs' : 'text-zinc-400 hover:text-zinc-200'}`}>현황</button>
+              <button onClick={() => setActiveTab('stats')} className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all ${activeTab === 'stats' ? 'bg-zinc-800 text-zinc-100 shadow-xs' : 'text-zinc-400 hover:text-zinc-200'}`}>통계</button>
+            </div>
+          </div>
+
+          {/* 목표 설정 모달 */}
+          {showSettingsModal && (
+            <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+              <div className="bg-zinc-900 rounded-2xl p-5 max-w-md w-full shadow-2xl space-y-4 border border-zinc-800 text-zinc-100">
+                <div className="flex justify-between items-center border-b border-zinc-800 pb-3">
+                  <span className="text-base font-bold text-zinc-100">목표 설정하기</span>
+                  <button onClick={() => setShowSettingsModal(false)} className="text-zinc-400 hover:text-zinc-200 text-sm font-semibold p-1">X</button>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-xs font-semibold text-zinc-400 block mb-1.5">통독 시작 날짜</label>
+                    <input type="date" value={tempStartDate} onChange={(e) => setTempStartDate(e.target.value)} className="w-full p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs focus:outline-none focus:border-zinc-700" />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-zinc-400">목표 기간</label>
+                      <span className="text-xs text-emerald-400 font-bold">{dailyAverageChaptersText}</span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 mb-2">
+                      {[{ label: '1년', days: 364 }, { label: '2년', days: 728 }, { label: '3년', days: 1092 }].map((item) => (
+                        <button key={item.days} type="button" onClick={() => setTempTargetDays(item.days)} className={`py-2 rounded-lg text-xs font-bold border transition-colors ${tempTargetDays === item.days ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'}`}>{item.label}</button>
+                      ))}
+                    </div>
+
+                    <div className="text-[11px] text-zinc-400 font-medium mb-1">원하는 일수를 입력하세요</div>
+                    <div className="flex items-center gap-2">
+                      <input type="number" min="1" max="1095" value={tempTargetDays} onChange={(e) => { const v = parseInt(e.target.value, 10) || 0; if (v > 1095) { showToast("최대 1095일(3년)까지만 설정할 수 있습니다."); setTempTargetDays(1095); } else { setTempTargetDays(v || ""); } }} placeholder="일수 직접 입력 (최대 1095일)" className="flex-1 p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-100 text-xs focus:outline-none focus:border-zinc-700" />
+                      <span className="text-xs text-zinc-400 font-medium">일 동안 통독</span>
+                    </div>
+
+                    <div className="text-[11px] text-zinc-500 font-medium mt-1.5">
+                      예상 통독일: <span className="text-zinc-300 font-semibold">{calculatedTargetEndDateStr}</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-zinc-400 block mb-1.5">어디부터 읽을까요?</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => setTempStartOrder('gen_first')} className={`p-2.5 rounded-xl text-xs font-bold border text-center transition-all ${tempStartOrder === 'gen_first' ? 'bg-emerald-950/60 border-emerald-600 text-emerald-300' : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'}`}>창세기부터 시작</button>
+                      <button type="button" onClick={() => setTempStartOrder('mat_first')} className={`p-2.5 rounded-xl text-xs font-bold border text-center transition-all ${tempStartOrder === 'mat_first' ? 'bg-emerald-950/60 border-emerald-600 text-emerald-300' : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:border-zinc-700'}`}>마태복음부터 시작</button>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2 pt-2 border-t border-zinc-800">
+                    <button onClick={() => setShowSettingsModal(false)} className="flex-1 py-2.5 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-300">취소</button>
+                    <button onClick={handleRequestStart} className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs">시작하기</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 초기화 확인 모달 */}
+          {showConfirmResetModal && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+              <div className="bg-zinc-900 rounded-2xl p-5 max-w-sm w-full shadow-2xl space-y-4 border border-zinc-700 text-zinc-100">
+                <div className="space-y-2">
+                  <h4 className="text-base font-bold text-red-400">기존 기록 초기화 안내</h4>
+                  <p className="text-xs text-zinc-300 leading-relaxed">통독 설정을 새로 생성하면 <strong>기존에 작성했던 모든 읽기 기록이 초기화</strong>됩니다. 계속 진행하시겠습니까?</p>
+                </div>
+                <div className="flex gap-2 pt-2 border-t border-zinc-800">
+                  <button onClick={() => setShowConfirmResetModal(false)} className="flex-1 py-2.5 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-300">취소</button>
+                  <button onClick={handleConfirmGenerateAndReset} className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-500 text-white shadow-xs">초기화 및 생성</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 복원 모달 */}
+          {showRestoreModal && (
+            <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+              <div className="bg-zinc-900 rounded-xl p-5 max-w-sm w-full shadow-xl space-y-4 border border-zinc-800 text-zinc-100">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-bold text-zinc-100">기록 복원하기</span>
+                  <button onClick={() => setShowRestoreModal(false)} className="text-zinc-400 hover:text-zinc-200 text-sm font-semibold p-1">X</button>
+                </div>
+                <div className="space-y-3">
+                  <input type="file" accept=".json" ref={fileInputRef} onChange={handleFileUpload} className="hidden" />
+                  <button onClick={() => fileInputRef.current && fileInputRef.current.click()} className="w-full py-2.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors">백업 파일(.json) 선택하여 복원</button>
+                  <div className="text-center text-[10px] text-zinc-500">또는 텍스트 직접 입력</div>
+                  <textarea rows={4} value={restoreInputText} onChange={(e) => setRestoreInputText(e.target.value)} placeholder="백업 파일 내용(JSON)을 붙여넣으세요" className="w-full p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-200 text-xs focus:outline-none focus:border-zinc-600" />
+                  <button onClick={handleTextRestore} disabled={!restoreInputText.trim()} className="w-full py-2 rounded-lg text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 disabled:opacity-40">텍스트로 복원 적용</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 날짜 상세 모달 */}
+          {selectedDateKey && selectedItem && (
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+              <div className="bg-zinc-900 rounded-xl p-5 max-w-sm w-full shadow-xl space-y-4 border border-zinc-800 text-zinc-100">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <span className="text-xs text-zinc-400">{selectedDateKey}</span>
+                    <div className="mt-1 space-y-0.5">
+                      {selectedItem.items && selectedItem.items.length > 0 ? (
+                        selectedItem.items.map((it, idx) => (
+                          <div key={idx} className={idx === 0 ? "text-base font-bold text-zinc-100" : "text-xs text-zinc-400 font-medium"}>
+                            {idx > 0 ? `+ ${it}` : it}
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-base font-bold text-zinc-100">{selectedItem.displayText}</div>
+                      )}
+                    </div>
+                  </div>
+                  <button onClick={() => setSelectedDateKey(null)} className="text-zinc-400 hover:text-zinc-200 text-sm font-semibold p-1">X</button>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {selectedItem.status === 'completed' ? (
+                    <>
+                      <button onClick={() => addOneMore(selectedDateKey)} className="flex-1 py-2 rounded-lg text-xs font-bold bg-emerald-950/60 text-emerald-300 hover:bg-emerald-900/60 border border-emerald-800">+ 1일치</button>
+                      <button onClick={() => removeOne(selectedDateKey)} className="px-3 py-2 rounded-lg text-xs font-medium bg-zinc-800 text-zinc-300 hover:bg-zinc-700">- 취소</button>
+                      <button onClick={() => { resetDate(selectedDateKey); setSelectedDateKey(null); }} className="px-3 py-2 rounded-lg text-xs text-zinc-500 hover:text-zinc-300 border border-zinc-700">초기화</button>
+                    </>
+                  ) : (
+                    <>
+                      <button onClick={() => { setCompleted(selectedDateKey, 1); setSelectedDateKey(null); }} className="flex-1 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white">완료</button>
+                      <button onClick={() => { setIncomplete(selectedDateKey); setSelectedDateKey(null); }} className={`flex-1 py-2 rounded-lg text-xs font-semibold ${selectedItem.status === 'incomplete' ? 'bg-zinc-700 text-white' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'}`}>미완료</button>
+                      {selectedItem.status === 'incomplete' && (
+                        <button onClick={() => { resetDate(selectedDateKey); setSelectedDateKey(null); }} className="px-3 py-2 rounded-lg text-xs text-zinc-500 hover:text-zinc-300 border border-zinc-700">초기화</button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
